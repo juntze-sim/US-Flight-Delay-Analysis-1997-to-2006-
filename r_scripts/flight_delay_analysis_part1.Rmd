@@ -1,0 +1,157 @@
+---
+title: "ST2195 coursework part 1"
+output:
+  html_document:
+    df_print: paged
+date: "2024-03-15"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+#Part A
+## setting up initial values
+
+```{r}
+library(MASS)
+# Begin by defining the target distribution function
+f <- function(x) {
+  return(0.5 * exp(-abs(x)))  # Target distribution function defination
+}
+
+# Set up initial values
+x0 <- 0  # Initial value for the Markov chain
+N <- 10000  # Number of iterations for the Markov chain
+s <- 1.0  # Standard deviation for the proposal distribution
+```
+
+## Initializing chain
+
+Initializing a chain to generate values for the Metropolis Hastings algorithm
+
+```{r}
+# Initialize chain
+chain <- c(x0)
+
+# Metropolis-Hastings algorithm
+for (i in 2:(N+1)) {
+  x_star <- rnorm(1, chain[i-1], s)  # Generate proposal
+  r_ratio <- f(x_star) / f(chain[i-1])  # Calculation of the acceptance ratio
+  u <- runif(1)  # This will generate the uniform random numbers
+  if (u < r_ratio) {
+    chain <- c(chain, x_star)  # Accept proposal
+  } else {
+    chain <- c(chain, chain[i-1])  # To reject the proposal and remain at current value
+  }
+}
+```
+
+##plotting histogram and kernal density plot
+We plot the histogram and with an overlapping kernal density plot to visualise the Random Walk.
+
+```{r}
+# Discard burn-in samples
+burn_in <- N %/% 10
+samples <- chain[(burn_in+1):(length(chain))]
+
+# Calculation of the standard deviation and sample mean 
+sample_mean <- mean(samples)
+sample_std <- sd(samples)
+
+# Constructing the kernel density plot and histogram 
+x <- seq(-10, 10, length.out = 1000)
+hist(samples, breaks = 30, prob = TRUE, col = "lightblue", main = "Random Walk Metropolis Algorithm",
+     xlab = "x", ylab = "Density", ylim = c(0, 0.5))  # Plot histogram
+lines(x, f(x), col = "red", lwd = 2)  # Overlaying the target distribution
+lines(density(samples), col = "blue", lwd = 2)  # Overlaying of the KND plot
+```
+
+
+##sample mean and standard deviation
+```{r}
+# Reporting the sd. standard deviation and sm. sample mean
+cat("Sample Mean:", sample_mean, "\n")  # Print
+cat("Sample Standard Deviation:", sample_std, "\n")  # Print 
+```
+
+
+#Part B
+
+##Setting up initial values and parameters
+
+```{r}
+# Set up initial values
+N <- 2000  # The number of iterations where N equates to 2000
+J <- 4     # The number of chains where J eqautes to 4
+s_values <- seq(0.001, 1, length.out = 100)  # The grid of s values from 0.001 to 1
+```
+
+##Generating and printing the sample mean and variances as we vary 's' value
+
+```{r}
+# Initialize list to store Rb values
+Rb_values <- numeric(length(s_values))
+
+for (s_index in 1:length(s_values)) {
+  s <- s_values[s_index]
+  
+  # Initialize the list to store chains
+  chains <- vector("list", J)
+  
+  for (j in 1:J) {
+    x0 <- runif(1, -5, 5)  # Random initial value between -5 and 5
+    chain <- numeric(N+1)
+    chain[1] <- x0
+    chains[[j]] <- chain
+  }
+  
+  # Generate chains using Metropolis-Hastings algorithm
+  for (j in 1:J) {
+    for (i in 2:(N+1)) {
+      x_star <- rnorm(1, chains[[j]][i-1], s)  # Generate proposal
+      r_ratio <- f(x_star) / f(chains[[j]][i-1])  # Calculate acceptance ratio
+      u <- runif(1)  # Generate uniform random number
+      if (u < r_ratio) {
+        chains[[j]][i] <- x_star  # Accept proposal
+      } else {
+        chains[[j]][i] <- chains[[j]][i-1]  # Reject the proposal and remain at current value
+      }
+    }
+  }
+  
+  # Compute the sm. sample mean for each chain
+  means <- sapply(chains, function(chain) mean(chain))
+  
+  # Compute within-sample variance for each chain
+  variances <- sapply(chains, function(chain) var(chain))
+  
+  # Compute the overall within-sample variance by averaging the variances
+  overall_variance <- mean(variances)
+  
+  # Compute overall sample mean by average all the means
+  overall_mean <- mean(means)
+  
+  # Compute between-sample variance
+  between_variance <- mean((means - overall_mean)^2)
+  
+  # Compute Rb value
+  Rb <- sqrt((between_variance + overall_variance) / overall_variance)
+  
+  Rb_values[s_index] <- Rb
+  
+  # Print values
+  cat("s:", s, "\n")  # Print the current value of s
+  cat("Overall sample mean:", overall_mean, "\n")  # Print
+  cat("Overall within-sample variance:", overall_variance, "\n")  # Print 
+  cat("Between-sample variance:", between_variance, "\n")  # Print 
+  cat("Rb value:", Rb, "\n\n")  # Print Rb value
+}
+```
+
+##Visualizing the behavior of the Rb statistic across different 's' values
+
+```{r}
+# Lastly, to Plot the Rb values over a grid of 's' values
+plot(s_values, Rb_values, type = "l", xlab = "s", ylab = "Rb", main = "Rb values over a grid of s values")
+```
+

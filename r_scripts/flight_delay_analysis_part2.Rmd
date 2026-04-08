@@ -1,0 +1,414 @@
+---
+title: "ST2195 part 2a"
+output: html_document
+date: "2024-03-19"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Setting up functions to process the data for the delays for the days of the week
+
+
+```{r, message=FALSE}
+library(tidyverse)
+
+# Set-up the function to process the data for each given year in the 10 year subset.
+process_data <- function(year) {
+  # Print out a message indicating the year being processed.
+  print(paste("Processing data for year", year, "..."))  
+  
+  # Construct the file path for the CSV file corresponding to the year.
+  file_path <- paste("/Users/jt/Desktop/Prog Coursework/Final/10 year subset/", year, ".csv", sep="")
+  
+  # Read the CSV file from the folder into a dataframe named df.
+  df <- read.csv(file_path, encoding='latin1')  
+  
+  # Ommit the rows with missing values by dropping rows in the two critical columns (ArrDelay and DayOfWeek).
+  df <- df %>% drop_na(ArrDelay, DayOfWeek)
+  
+  # Total number of flights for each day of the week can be calculated.
+  total_flights <- df %>% count(DayOfWeek) %>% arrange(DayOfWeek)
+  
+  # Number of delayed flights for each day of the week can be calculated. 
+  delayed_flights <- df %>% filter(ArrDelay > 0) %>% count(DayOfWeek) %>% arrange(DayOfWeek)
+  
+  # Percentage of delayed flights for each day of the week can be calculated. 
+  percentage_flight_delayed <- delayed_flights$n / total_flights$n * 100
+  
+  # Return a data frame containing the year, day of the week, and percentage of delayed flights.
+  data.frame(year = rep(year, 7), 
+             day_of_week = total_flights$DayOfWeek,
+             percentage_flight_delayed = percentage_flight_delayed)
+}
+```
+
+## Plotting the percentage of delayed flights by the days of the week
+
+
+```{r}
+# Main function
+main <- function() {
+  # Process data for each year from 1997 to 2006 and combine the results into a single dataframe.
+  all_data <- lapply(1997:2006, process_data) %>%
+    bind_rows()
+  
+  # Plot the percentage of delayed flights by day of the week.
+  ggplot(all_data, aes(x = factor(day_of_week), y = percentage_flight_delayed, group = factor(year), color = factor(year))) +
+    geom_line() +
+    geom_point() +
+    labs(title = "Percentage of Delayed Flights by Day of the Week",
+         x = "Day of the Week",
+         y = "Percentage of Delayed Flights",
+         color = "Year") +
+    scale_x_discrete(labels = c("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")) +
+    theme_minimal() +
+    theme(legend.position = "right")
+}
+
+# Generate the plot.
+main()
+```
+
+
+## Processing data for percentage of delays for the different times of the day 
+```{r}
+# Set-up the function to process the time of day.
+process_time_of_day <- function(year) {
+  # Print a status message indicating the year being processed.
+  cat(sprintf("Processing data in year %d...\n for time of day", year))  
+  
+  # Read the CSV file corresponding to the year into a dataframe.
+  df <- read.csv(sprintf("/Users/jt/Desktop/Prog Coursework/Final/10 year subset/%d.csv", year), encoding='latin1')
+  
+  # Ommit the rows by dropping rows with missing values in critical columns (ArrTime and ArrDelay).
+  df <- df %>% drop_na(ArrTime, ArrDelay)
+  
+  # Using strings to convert the ArrTime and pad it with leading zeros for time format. 
+  df$ArrTime <- str_pad(as.character(df$ArrTime), width=4, side="left", pad="0")
+  
+  # Convert ArrTime to POSIXlt object.
+  df$ArrTime <- strptime(df$ArrTime, format="%H%M")
+  
+  # Extract hour from ArrTime.
+  df$ArrHour <- as.integer(format(df$ArrTime, "%H"))
+  
+  # Define time segments based on the hour of arrival.
+  df$TimeSegment <- cut(df$ArrHour, breaks=c(-1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 23.99), 
+                        labels=c('00-02', '02-04', '04-06', '06-08', '08-10', '10-12', '12-14', '14-16', '16-18', '18-20', '20-22',
+                                 '22-2359'))
+  
+  # By time segment, count the amount of Total flights.
+  total_flights_by_segment <- table(df$TimeSegment)
+  
+  #   # By time segment, count the amount of delayed flights.
+  delayed_flights <- df[df$ArrDelay > 0, ]
+  delayed_flights_by_time_segment <- table(delayed_flights$TimeSegment)
+  
+  # For the Total and delayed flights by time segment, print it out. 
+  cat(sprintf("For year %d:\n the Total flights by time of day ", year))
+  print(total_flights_by_segment)
+  cat(sprintf("For year %d:\n the Delayed flights by time of day ", year))
+  print(delayed_flights_by_time_segment)
+  
+  # Calculate percentage of delayed flights by time segment.
+  percentage_delayed_by_time_segment <- (delayed_flights_by_time_segment / total_flights_by_segment) * 100
+  
+  # For each time segment, print out the percentage (%).
+  cat(sprintf("For year %d:\n Percentage of delayed flights by time of day", year))
+  print(percentage_delayed_by_time_segment)
+  
+  return(percentage_delayed_by_time_segment)
+}
+```
+
+## Plotting the graph for percemtage of delays for different times of the day
+
+```{r}
+# Main function
+main <- function() {
+  # Process data for each year from 1997 to 2006
+  years <- 1997:2006
+  all_data <- data.frame()
+  for (year in years) {
+    percentage_delayed_by_time_segment <- process_time_of_day(year)
+    data <- data.frame(Year = rep(year, length(percentage_delayed_by_time_segment)), TimeSegment = names(percentage_delayed_by_time_segment), Percentage = as.numeric(percentage_delayed_by_time_segment))
+    all_data <- bind_rows(all_data, data)
+  }
+  
+  # Plot the percentage of delayed flights for different times of the day
+  ggplot(all_data, aes(x=TimeSegment, y=Percentage, color=factor(Year), group=factor(Year))) +
+    geom_point() +
+    geom_line() +
+    labs(title="Percentage of Delayed Flights by Time of Day", x="Time of Day (Hour)", y="Percentage of Delayed Flights", color="Year") +
+    theme(axis.text.x = element_text(angle = 45, hjust = 1))
+}
+
+# Plot the percentage of delays for different times of the day
+main()
+
+```
+PART B--------------------------------------------------------------------------------
+```{r}
+library(tidyverse)
+library(stringr)
+
+# Function to categorize age groups of the planes
+calculate_plane_age_group <- function(age) {
+  if (age < 10) {
+    return("New (0-9)")
+  } else if (age >= 10 & age < 20) {
+    return("Standard (10-19)")
+  } else {
+    return("Old (>= 20)")
+  }
+}
+
+# Calculate the age of the aircraft with a function.
+calculate_function_age <- function(year, csv_year) {
+  return(csv_year - year)
+}
+
+# To process each CSV file, create a function.
+process_csv <- function(csv_file, plane_data_df) {
+  # Load flight data from the CSV file
+  flight_data_process_df <- read.csv(csv_file, encoding='latin1')
+  
+  # From the CSV file name, extract the year.
+  csv_year <- as.integer(str_extract(basename(csv_file), "\\d{4}"))
+  
+  # Based on TailNum, merge the flight data with plane data into merged_flight_data_df.
+  merged_flight_data_df <- merge(flight_data_process_df, plane_data_df, by.x='TailNum', by.y='tailnum', all.x=TRUE)
+  
+  # Convert the 'year' column to numeric, and clean up by omitting missing or zero values
+  merged_flight_data_df <- merged_flight_data_df %>%
+    filter(!is.na(year) & year != 0 & grepl("^\\d+$", year)) %>%
+    mutate(year = as.integer(year))
+  
+  # For the age of each plane, calculate based on the year made and csv year. 
+  merged_flight_data_df <- merged_flight_data_df %>% mutate(age = calculate_function_age(year, csv_year))
+  
+  # Categorize the age of each plane into groups.
+  merged_flight_data_df <- merged_flight_data_df %>% mutate(plane_age_group = sapply(age, calculate_plane_age_group))
+  
+  # Calculate the percentage of delayed flights for each age group
+  percentage_delayed_age_group <- merged_flight_data_df %>%
+    group_by(plane_age_group) %>%
+    summarize(percentage_flight_delayed = mean(ArrDelay > 0, na.rm = TRUE) * 100)
+  
+  # Explicitly define the order of age groups
+ percentage_delayed_age_group <- percentage_delayed_age_group %>%
+    mutate(plane_age_group = factor(plane_age_group, levels=c("New (0-9)", "Standard (10-19)", "Old (>= 20)")))
+  
+  return(percentage_delayed_age_group)
+}
+```
+
+
+```{r}
+# Main function
+main <- function() {
+  # Path the directory of the CSV files.
+  csv_directory <- "/Users/jt/Desktop/Prog Coursework/Final/10 year subset"
+  
+  # Load the plane data from the folder into plane_data_df.
+  plane_data_df <- read.csv("/Users/jt/Desktop/Prog Coursework/Final/plane-data.csv")
+  
+  # List.
+  delayed_flight_percentages_1 <- list()
+  
+  # Processing each of the CSV file.
+  csv_files <- list.files(csv_directory, pattern=".csv$", full.names=TRUE)
+  for (csv_file in csv_files) {
+    tryCatch({
+      # Process the CSV file and for each age group calculate the percentage of delayed flights.
+      delayed_flights_by_age_group_1 <- process_csv(csv_file, plane_data_df)
+      year <- str_extract(basename(csv_file), "\\d{4}")
+      delayed_flight_percentages_1[[year]] <- delayed_flights_by_age_group_1
+    }, error=function(e) {
+      # If an error occurs, print the message while processing a file.
+      cat(sprintf("Error processing file: %s\n", csv_file))
+      cat(sprintf("Error message: %s\n", conditionMessage(e)))
+    })
+  }
+  
+  # Check if any CSV files were processed successfully
+  if(length(delayed_flight_percentages_1) == 0) {
+    cat("No CSV files were processed.\n")
+    return()
+  }
+  
+  # Plot the percentage of delayed flights for different age groups of the aircraft
+  plot_data <- bind_rows(delayed_flight_percentages_1, .id="Year") %>%
+    ggplot(aes(x=plane_age_group, y=percentage_flight_delayed, color=Year, group=Year)) +
+    geom_point() +
+    geom_line() +
+    labs(title="Percentage of Delayed Flights by Age Group of Aircraft",
+         x="Age Group of Aircraft", y="Percentage of Delayed Flights", color="Year") +
+    theme(axis.text.x = element_text(angle = 45, hjust = 1))
+  
+  print(plot_data)
+}
+
+# Plot the percentage of delayed flights for different age groups of the aircraft
+main()
+```
+
+### PART C ##################################################################################################################
+### working graph below but values are off. 
+```{r, message=FALSE} 
+### Option 2 for main function 
+library(RANN)
+library(readr)
+library(dplyr)
+library(tidyr)
+library(caret)
+library(ggplot2)
+```
+
+```{r} 
+# Load the flight data for a given year into a function. 
+load_flight_data <- function(year) {
+  file_path <- sprintf("/Users/jt/Desktop/Prog Coursework/Final/10 year subset/%d.csv", year)
+  
+  # Specify encodings for problematic files.
+  encoding <- ifelse(year %in% c(2001, 2002), 'latin1', 'UTF-8')
+  
+  read_csv(file_path, locale = locale(encoding = encoding))
+}
+
+# Function to load airport data.
+load_airport_data <- function() {
+  # Specify the path for the airport data CSV file
+  airport_data_path <- sprintf("/Users/jt/Desktop/Prog Coursework/Final/airports.csv")
+  
+  read_csv(airport_data_path)
+}
+```
+
+```{r}
+# Fit the logistic regression model for a given year into a function. 
+fit_glm_model <- function(X, y) {
+  model <- glm(y ~ ., data = as.data.frame(X), family = binomial)
+  return(coef(model)[-1])
+}
+```
+
+
+```{r} 
+# Preprocess the flight data.
+preprocess_flight_data <- function(flight_data, airport_data) {
+  # Combine the flight data and airport data for departure airports.
+  flight_data <- flight_data %>%
+    left_join(airport_data, by = c("Origin" = "iata")) %>%
+    rename(Dep_lat = lat, Dep_long = long)
+  
+  # Combine the flight data and airport data for arrival airports.
+  flight_data <- flight_data %>%
+    left_join(airport_data, by = c("Dest" = "iata"), suffix = c("_dep", "_arr")) %>%
+    rename(Arr_lat = lat, Arr_long = long)
+  
+  # Choose the relevant target variable and features.
+  features <- c('Month', 'DayofMonth', 'Dep_lat', 'Dep_long', 'Arr_lat', 'Arr_long')
+  target <- 'Diverted'
+  X <- flight_data %>%
+    select(all_of(features))
+  
+  # Check the number of levels in UniqueCarrier.
+  if (nlevels(flight_data$UniqueCarrier) > 1) {
+    # One-hot encode categorical variables
+    X_encoded <- model.matrix(~ UniqueCarrier - 1, data = flight_data)
+    X <- cbind(X, X_encoded)
+  }
+  
+  # Add CRSDepTime, CRSArrTime, and Distance to the features
+  if ('CRSDepTime' %in% colnames(flight_data)) {
+    X$CRSDepTime <- flight_data$CRSDepTime
+  }
+  
+  if ('CRSArrTime' %in% colnames(flight_data)) {
+    X$CRSArrTime <- flight_data$CRSArrTime
+  }
+  
+  if ('Distance' %in% colnames(flight_data)) {
+    X$Distance <- flight_data$Distance
+  }
+  
+  y <- flight_data[[target]]
+  
+  # Handle missing values using nearest neighbor imputation
+  X_imputed <- apply(X, 2, function(col) {
+    missing_values <- is.na(col)
+    if (any(missing_values)) {
+      non_missing_values <- !missing_values
+      nn <- RANN::nn2(X[non_missing_values, , drop = FALSE], k = 3)  # Find 3 nearest neighbors for non-missing values
+      neighbors <- nn$nn.idx[, 1]  # Extract the first column as vector of row indices
+      col[missing_values] <- rowMeans(X[neighbors, , drop = FALSE])  # Impute missing values with mean of neighbors
+    }
+    return(col)
+  })
+  
+  return(list(X_imputed, y))
+}
+```
+
+#plotting the graph for the coefficients for the logistic regression
+```{r}
+# Main function for plotting the graph of coefficients for logistic regression
+main <- function() {
+  # Define the directory containing CSV files
+  csv_dir <- "/Users/jt/Desktop/Prog Coursework/Final/10 year subset/"
+
+  # Load airport data
+  airport_data <- load_airport_data()
+
+  # Initialize an empty data frame to store coefficients
+  plot_data <- data.frame()
+
+  # Define features list
+  features <- c('Month', 'DayofMonth', 'CRSDepTime', 'CRSArrTime', 'Distance', 
+                'Dep_lat', 'Dep_long', 'Arr_lat', 'Arr_long', 'UniqueCarrier')
+
+  # Iterate over each year
+  for (year in c(1997:2006)) {
+    # Load flight data
+    flight_data <- load_flight_data(year)
+
+    # Preprocess flight data
+    data <- preprocess_flight_data(flight_data, airport_data)
+
+    # Fit logistic regression model for the current year
+    coefficients <- fit_glm_model(data[[1]], data[[2]])
+    
+    # Create a data frame with coefficients for the current year
+    year_data <- data.frame(
+      year = rep(year, length(coefficients)),
+      feature = names(coefficients),
+      coefficient = coefficients
+    )
+
+    # Append to plot_data
+    plot_data <- rbind(plot_data, year_data)
+  }
+
+  # Convert feature to factor to ensure correct ordering in the plot
+  plot_data$feature <- factor(plot_data$feature, levels = features)
+
+  # Plot coefficients across features with different colors for each year
+  ggplot(plot_data, aes(x = feature, y = coefficient, color = factor(year))) +
+    geom_point() +
+    geom_line(aes(group = factor(year))) +
+    xlab('Features') +
+    ylab('Coefficient Value') +
+    ggtitle('Logistic Regression Coefficients Across Years') +
+    theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
+    scale_color_discrete(name = 'Year') +
+    theme(legend.position = 'right') +
+    theme(legend.title = element_text(size = 10)) +
+    theme(legend.text = element_text(size = 8))
+}
+
+# Call the main function to plot the graph
+main()
+```
